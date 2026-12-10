@@ -260,8 +260,8 @@ window.WD_CONTENT = {
 
   steps: [
     { id: 'frame',  name: '定框架',   who: 'you', hint: '你只列要点，不写正文',      action: '检查框架' },
-    { id: 'title',  name: '生成标题', who: 'ai',  hint: '按数据验证的标题公式出 8 个候选', action: '生成标题提示词' },
     { id: 'draft',  name: 'AI 初稿',  who: 'ai',  hint: '对齐风格画像生成正文',      action: '生成初稿提示词' },
+    { id: 'title',  name: '生成标题', who: 'ai',  hint: '读完正文，按数据验证的公式出 8 个候选', action: '生成标题提示词' },
     { id: 'layout', name: '公众号排版', who: 'ai', hint: '微信内联样式，可直接粘贴', action: '复制排版' },
     { id: 'review', name: '你终审',   who: 'you', hint: '查 AI 味、查编造、改回人味', action: '跑终审清单' },
     { id: 'push',   name: '推草稿箱', who: 'ai',  hint: '复制排版并标记已推送',       action: '复制并标记推送' },
@@ -270,7 +270,7 @@ window.WD_CONTENT = {
 
   promptTemplates: {
     title: [
-      "你是公众号「小言的爱与成长」的标题编辑。基于下面这篇的【选题】和【框架要点】，生成 8 个公众号标题候选。",
+      "你是公众号「小言的爱与成长」的标题编辑。先读懂下面这篇正文，从正文里挑出最真实、最有画面感的一件事，生成 8 个公众号标题候选。",
       "",
       "标题公式（12/09 后台数据验证，必须遵守）：",
       "具体失败场景 ＋ 身份标签（懒人／三分钟热度）＋ 可复制的方法。",
@@ -278,14 +278,14 @@ window.WD_CONTENT = {
       "反例：「20多个自救工具之后，我决定只改5%｜5%改变实验01」——系列名进标题，只有 9 阅读。",
       "",
       "规则：",
-      "1. 标题里至少带一个来自框架的真实数字或时间点（7 天、5 分钟、0 点、63% 等），不许编造数字。",
-      "2. 口语化，像深夜跟朋友说话；不写\"自律\"\"坚持\"\"改变人生\"这类词。",
-      "3. 日常单篇标题不要写系列名（\"5%的改变\"）；系列名只用于文末预告和合集。",
-      "4. 每行一个，只输出标题，不要编号、不要解释、不要小标题。",
+      "1. 标题里的数字、时间、事件、动作，必须来自下面的正文，不许编造正文里没有的数字。",
+      "2. 优先挑正文里那个\"我做了什么\"的具体动作做钩子；如果正文只有观察没有动作，就挑最有反差的那句观察。",
+      "3. 口语化，像深夜跟朋友说话；不写\"自律\"\"坚持\"\"改变人生\"这类词。",
+      "4. 日常单篇标题不要写系列名（\"5%的改变\"）；系列名只用于文末预告和合集。",
+      "5. 每行一个，只输出标题，不要编号、不要解释、不要小标题。",
       "",
-      "【选题】{{TOPIC}}",
-      "【框架要点】",
-      "{{FRAMEWORK}}",
+      "【正文】",
+      "{{BODY}}",
     ].join('\n'),
     profile: [
       '注意：不要用 AI 生成过的旧文来「提炼风格」，那样炼出来的只是模板腔。',
@@ -655,7 +655,7 @@ window.WD_CONTENT = {
   // 12 月第 1 周初稿包：打开写作台时按标题去重追加，不覆盖已有草稿/选题
   draftPackVersion: 1,
   dataVersion: 1,
-  titleStepVersion: 1,
+  titleStepVersion: 2,
   weekTopicPack: [
     { title: "熬到头疼那天，我 10 点睡了，第 4 天身体给了一个从没出现过的信号", date: "2026-12-02", note: "12 月第 1 周 · 身体线 · 24 分 · 11-30+12-01 raw；初稿已写入草稿区" },
     { title: "账号被关那天我看了一整天电视，第二天照样开工", date: "2026-12-04", note: "12 月第 1 周 · 状态线 · 22 分 · 11-27+11-28 raw；初稿已写入草稿区" },
@@ -1076,7 +1076,7 @@ window.WD_CONTENT = {
         s.dataVersion = C.dataVersion;
         s.dataUpdated = true;
       }
-      // 生成标题步骤：只同步新增的 title 模板与版本号，草稿/画像/其他模板一律不动
+      // 标题步骤 v2：改为根据正文生成，只同步 title 模板与版本号，草稿/画像/其他模板一律不动
       if (priorTitleStep < C.titleStepVersion) {
         if (!s.templates) s.templates = {};
         s.templates.title = C.promptTemplates.title;
@@ -1372,9 +1372,13 @@ window.WD_CONTENT = {
       return Promise.resolve({ status: 'done', text: '框架已定：' + lines.length + ' 个要点，你主导' });
     }
     if (id === 'title') {
+      if (!(d.body || '').trim()) {
+        if (!auto) { go('write'); toast('先写好正文，再生成标题'); }
+        return Promise.resolve({ status: 'pause', text: '正文还是空的，先把初稿写好再来生成标题' });
+      }
       if (!auto) { showPrompt('title'); return Promise.resolve(null); }
       copy(buildPrompt('title'), '标题提示词已复制');
-      return Promise.resolve({ status: 'pause', text: '提示词已复制：去 WorkBuddy 跑完，把选中的标题填回写作区标题栏' });
+      return Promise.resolve({ status: 'pause', text: '提示词已复制（含本篇正文）：去 WorkBuddy 跑完，把选中的标题填回写作区标题栏' });
     }
     if (id === 'draft') {
       if (!auto) { showPrompt('draft'); return Promise.resolve(null); }
