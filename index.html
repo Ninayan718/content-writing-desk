@@ -260,6 +260,7 @@ window.WD_CONTENT = {
 
   steps: [
     { id: 'frame',  name: '定框架',   who: 'you', hint: '你只列要点，不写正文',      action: '检查框架' },
+    { id: 'title',  name: '生成标题', who: 'ai',  hint: '按数据验证的标题公式出 8 个候选', action: '生成标题提示词' },
     { id: 'draft',  name: 'AI 初稿',  who: 'ai',  hint: '对齐风格画像生成正文',      action: '生成初稿提示词' },
     { id: 'layout', name: '公众号排版', who: 'ai', hint: '微信内联样式，可直接粘贴', action: '复制排版' },
     { id: 'review', name: '你终审',   who: 'you', hint: '查 AI 味、查编造、改回人味', action: '跑终审清单' },
@@ -268,6 +269,24 @@ window.WD_CONTENT = {
   ],
 
   promptTemplates: {
+    title: [
+      "你是公众号「小言的爱与成长」的标题编辑。基于下面这篇的【选题】和【框架要点】，生成 8 个公众号标题候选。",
+      "",
+      "标题公式（12/09 后台数据验证，必须遵守）：",
+      "具体失败场景 ＋ 身份标签（懒人／三分钟热度）＋ 可复制的方法。",
+      "正例：「记账记三天就放弃后，我换了个懒人记账法」——666 阅读带来 3 个关注（0.45%）。",
+      "反例：「20多个自救工具之后，我决定只改5%｜5%改变实验01」——系列名进标题，只有 9 阅读。",
+      "",
+      "规则：",
+      "1. 标题里至少带一个来自框架的真实数字或时间点（7 天、5 分钟、0 点、63% 等），不许编造数字。",
+      "2. 口语化，像深夜跟朋友说话；不写\"自律\"\"坚持\"\"改变人生\"这类词。",
+      "3. 日常单篇标题不要写系列名（\"5%的改变\"）；系列名只用于文末预告和合集。",
+      "4. 每行一个，只输出标题，不要编号、不要解释、不要小标题。",
+      "",
+      "【选题】{{TOPIC}}",
+      "【框架要点】",
+      "{{FRAMEWORK}}",
+    ].join('\n'),
     profile: [
       '注意：不要用 AI 生成过的旧文来「提炼风格」，那样炼出来的只是模板腔。',
       '风格的来源是本人怎么说话，不是文章长什么样。',
@@ -569,6 +588,7 @@ window.WD_CONTENT = {
   },
 
   promptLabels: {
+    title: '生成公众号标题（数据验证公式）',
     profile: '从本人语感记录写法',
     topics: '基于素材出选题',
     draft: '写初稿（自救实验室 v7·数据驱动）',
@@ -635,6 +655,7 @@ window.WD_CONTENT = {
   // 12 月第 1 周初稿包：打开写作台时按标题去重追加，不覆盖已有草稿/选题
   draftPackVersion: 1,
   dataVersion: 1,
+  titleStepVersion: 1,
   weekTopicPack: [
     { title: "熬到头疼那天，我 10 点睡了，第 4 天身体给了一个从没出现过的信号", date: "2026-12-02", note: "12 月第 1 周 · 身体线 · 24 分 · 11-30+12-01 raw；初稿已写入草稿区" },
     { title: "账号被关那天我看了一整天电视，第二天照样开工", date: "2026-12-04", note: "12 月第 1 周 · 状态线 · 22 分 · 11-27+11-28 raw；初稿已写入草稿区" },
@@ -931,6 +952,7 @@ window.WD_CONTENT = {
       materialFreeVersion: C.materialFreeVersion,
       draftPackVersion: C.draftPackVersion,
       dataVersion: C.dataVersion,
+      titleStepVersion: C.titleStepVersion,
       tab: 'write'
     };
   }
@@ -985,6 +1007,7 @@ window.WD_CONTENT = {
       var priorMaterialFree = s.materialFreeVersion || 0;
       var priorDraftPack = s.draftPackVersion || 0;
       var priorDataVersion = s.dataVersion || 0;
+      var priorTitleStep = s.titleStepVersion || 0;
       Object.keys(d).forEach(function (k) { if (s[k] === undefined || s[k] === null) s[k] = d[k]; });
       PF_FIELDS.forEach(function (f) { if (s.profile[f.k] === undefined) s.profile[f.k] = d.profile[f.k]; });
       Object.keys(C.promptTemplates).forEach(function (k) { if (!s.templates[k]) s.templates[k] = C.promptTemplates[k]; });
@@ -1052,6 +1075,13 @@ window.WD_CONTENT = {
         s.templates.review = C.promptTemplates.review;
         s.dataVersion = C.dataVersion;
         s.dataUpdated = true;
+      }
+      // 生成标题步骤：只同步新增的 title 模板与版本号，草稿/画像/其他模板一律不动
+      if (priorTitleStep < C.titleStepVersion) {
+        if (!s.templates) s.templates = {};
+        s.templates.title = C.promptTemplates.title;
+        s.titleStepVersion = C.titleStepVersion;
+        s.titleStepUpdated = true;
       }
       if (!s.styleVersion) s.styleVersion = C.styleVersion;
       if (TABS.indexOf(s.tab) < 0) s.tab = 'write';
@@ -1340,6 +1370,11 @@ window.WD_CONTENT = {
         return Promise.resolve({ status: 'pause', text: '框架还没填，先去写作区列要点' });
       }
       return Promise.resolve({ status: 'done', text: '框架已定：' + lines.length + ' 个要点，你主导' });
+    }
+    if (id === 'title') {
+      if (!auto) { showPrompt('title'); return Promise.resolve(null); }
+      copy(buildPrompt('title'), '标题提示词已复制');
+      return Promise.resolve({ status: 'pause', text: '提示词已复制：去 WorkBuddy 跑完，把选中的标题填回写作区标题栏' });
     }
     if (id === 'draft') {
       if (!auto) { showPrompt('draft'); return Promise.resolve(null); }
